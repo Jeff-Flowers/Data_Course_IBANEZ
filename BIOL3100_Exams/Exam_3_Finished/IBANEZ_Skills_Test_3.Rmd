@@ -1,0 +1,93 @@
+---
+title: "IBANEZ_Skills_Test_3"
+author: "Jeffrey Ibanez"
+date: "2026-11-29"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(tidyverse)
+library(broom)
+```
+
+So, this is my third, and final exam. Exciting!!!  
+
+**1.Load and clean FacultySalaries_1995.csv file and Re-create the graph below…**  
+ok :3  
+
+```{r, warning = F, fig.width=5, fig.height=7}
+### Reading data.
+sal <- read.csv("FacultySalaries_1995.csv")
+
+### Tidying the data, first renaming long rank names to just rank title, then pivoting into long form. Also removing single school outside typical tier format, some VIIB type school.
+tidysal <- sal |>
+  filter(Tier != "VIIB") |>
+  rename(
+    Assist = AvgAssistProfSalary,
+    Assoc = AvgAssocProfSalary,
+    Full = AvgFullProfSalary
+  ) |>
+  pivot_longer(
+    cols = c(Assist, Assoc, Full),
+    names_to = "Rank",
+    values_to = "Salary"
+  )
+
+### Making the plot, theme minimal to remove bg, theme arguments to rotate text
+ggplot(tidysal, aes(x = Rank, y = Salary, fill = Rank)) +
+  geom_boxplot() +
+  facet_wrap(~ Tier) +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1, size = 12))
+```  
+Wow! I'm goated at R!
+
+**2. Build an ANOVA model and display the summary output in your report.**  
+ok :3
+```{r}
+### Extremely easy task
+salmod <- aov(Salary ~ State + Tier + Rank, data = tidysal)
+summary(salmod)
+```
+wow
+
+**3. The rest of the test uses another data set. The “Juniper_Oils.csv” data. Get it loaded and take a look. Then tidy it! (show the code used for tidying in your report)**  
+Another tidying task ok :3
+```{r}
+### Reading the data
+oil <- read.csv("Juniper_Oils.csv")
+
+### The info on chemical concentrations needs to be pivoted longer! Unfortunately every dash had to be replaced wiht a period manually due to someone having it formatted wrong.
+tidyoil <- oil |>
+  pivot_longer(
+    cols = c("alpha.pinene","para.cymene","alpha.terpineol","cedr.9.ene","alpha.cedrene","beta.cedrene","cis.thujopsene","alpha.himachalene","beta.chamigrene","cuparene","compound.1","alpha.chamigrene","widdrol","cedrol","beta.acorenol","alpha.acorenol","gamma.eudesmol","beta.eudesmol","alpha.eudesmol","cedr.8.en.13.ol","cedr.8.en.15.ol","compound.2","thujopsenal"),
+    names_to = "ChemicalID",
+    values_to = "Concentration"
+  )
+```
+Not too terrible
+
+**4. Make me a graph of the following:**  
+x = YearsSinceBurn  
+y = Concentration  
+facet = ChemicalID (use free y-axis scales)  
+
+ok :3
+```{r}
+### Simple plot doing as instructed. Had to add free y in facet wrap, as the chemicals have highly different scales of concentration.
+ggplot(tidyoil, aes(YearsSinceBurn, Concentration)) +
+  geom_smooth() +
+  facet_wrap(~ ChemicalID, scales = "free_y") +
+  theme_minimal()
+```  
+I feel so sigma :3
+
+**5. Use a generalized linear model to find which chemicals show concentrations that are significantly (significant, as in P < 0.05) affected by “Years Since Burn”.**  
+ok this might be hard
+```{r}
+### Just kidding its easy. Make a model and then use the tidy function on it for its guts then filter by p-value. I was this close to doing a for loop that made models though.
+mod <- glm(Concentration ~ ChemicalID * YearsSinceBurn, data = tidyoil)
+tidy(mod) |> filter(p.value < .05)
+```
+Yay!!! Third Exam done! Assignment 8 was harder than this to be honest!!!
