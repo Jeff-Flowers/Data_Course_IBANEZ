@@ -1,0 +1,15 @@
+1. Are any of your predicted response values from your best model scientifically meaningless? Explain.
+
+Of course. Some growth rates were predicted as negative, and far out extrapolations attained impossibly high growth rates. These predictions are innaccurate and not useful.
+
+2. In your plots, did you find any non-linear relationships? Do a bit of research online and give a link to at least one resource explaining how to deal with modeling non-linear relationships in R.
+
+Yes, I found that nitrogen followed a parabola better than a straight line, where it mildly spikes at 25.
+https://www.econometrics-with-r.org/8.1-a-general-strategy-for-modelling-nonlinear-regression-functions.html
+I follwed the advice of this article, and made nitrogen a polynomial thing, using Nitrogen + I(Nitrogen^2) to make the model curved.
+
+3. Write the code you would use to model the data found in “/Data/non_linear_relationship.csv” with a linear model (there are a few ways of doing this)
+
+heres what i did: 
+nonmod <- lm(response ~ predictor + I(predictor^2), data = nonlin)
+very simply polynomial model.
