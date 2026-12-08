@@ -1,0 +1,268 @@
+---
+title: "CRAZY FISH OPSIN DEPTH RELATION FINAL PROJECT"
+author: "Jeffrey Ibanez"
+date: "2026-12-02"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(knitr)
+library(kableExtra)
+library(tidyverse)
+library(rfishbase)
+library(dbplyr)
+```
+
+## Hello Professor ##
+The goal of this project is to discover a correlation between the qualities of fish opsins and the depths the fish live at. The qualities I want to test are the λmax of the opsins and the number of copies. In addition, I would like to see if there is any correlation involving the survival strategies these fish use.  
+
+### Background  
+The data used here is data about the opsin gene expression measured in multiple teleost fish.  
+What is an opsin?  
+An opsin is a special photosensitive protein, one ubiquitous to the eyes of animals. While an opsin protein on its own is not photosensitive, it acts as a cage for a molecule called retinal, which is capable of changing shape when it absorbs certain wavelengths of light. The shape of the protein housing can change the wavelengths of light in which the retinal changes shape, and thus there can be multiple types of opsins, within an organism and between species.  
+
+# RODS and CONES  
+There are two distinct categories of photosensitive cells that house opsins used for vision.
+Cones are the primary cells used to perceive bright and colored light, and the genes that code for them relevant to this project are RH2, SWS1, SWS2, and LWS.  
+Rods are similar to cones, but they are very, VERY sensitive, and are most often utilized in low-light conditions. The gene that codes for them is called RH1. Considering the high sensitivity of rod cells, I expect the expression of rod cells to increase as a function of the depth a species lives at.  
+
+### What is a teleost?  
+The studies I sourced this data from is concerned with the opsin expression in teleosts. A teleost is what laymen call: a normal fish. When you think of a fish: it's probably a teleost (source: trust me).  
+
+### Why should I care about the opsin expression of fish? ###  
+You don't have to. I just think it's neat :3
+
+I get my data from two sources, 
+Developmental changes of opsin gene expression in ray-finned fishes (Actinopterygii), by Nik Lupse et al (2022), for the data concerning shallow and freshwater fish, and  
+Visual Gene Expression Reveals a cone-to-rod Developmental Progression in Deep-Sea Fishes also by Nik Lupse et al (2019), for the data concerning deep sea fish. The two tables both have data reporting values for expression proportions between different opsins.
+Here are some looks at the raw tables:  
+```{r}
+### Extra stuff to fix some problems with the columns.
+shallowraw <- read.csv("lupse.csv", header = T, skip = 1, na.strings = c("", "NA"))
+colnames(shallowraw)[12:16] <- shallowraw[1, 12:16]
+shallow <- shallowraw[-1, ]
+deepraw <- read.csv("mulisova.csv", header = T, na.strings = c("", "NA"))
+
+### Table displays
+shallowraw |>
+  kable(caption = "Raw Shallow/Freshwater Table") |>
+  kable_styling(font_size = 12, fixed_thead = TRUE) |>
+  scroll_box(width = "100%", height = "350px")
+
+deepraw |>
+  kable(caption = "Raw Deep-Sea Table") |>
+  kable_styling(font_size = 12, fixed_thead = TRUE) |>
+  scroll_box(width = "100%", height = "350px")
+```
+
+Here's the code I used to clean it up a bit.
+
+```{r}
+shallowraw <- read.csv("lupse.csv", header = T, skip = 1, na.strings = c("", "NA"))
+colnames(shallowraw)[12:16] <- shallowraw[1, 12:16]
+shallow <- shallowraw[-1, ]
+deepraw <- read.csv("mulisova.csv", header = T, na.strings = c("", "NA"))
+colnames(deepraw)[10:13] <- deepraw[1, 10:13]
+deep <- deepraw[-1, ]
+
+### Basically, these chunks of code trim down the raw dataset to relevant information, then clean it up for actual data use. In sequence, it selects the relevant columns,
+### changes >0.01 to .005, this magic thing: \\d+\\.?\\d*, manages to extract the first number from a cell it finds (purging letters and protein specifications), saves it
+### as a number, fills empty cells with zeros, then the last bit after that is devoted to filling out observations with empty species names and adding up redundant opsin expression.
+### and also making the stage names all lowercase. Very important.
+shallow <- shallow |>
+  select(Species, Order, Stage, RH1, RH2, SWS1, SWS2, LWS) |>
+  mutate(
+    across(c(RH1, RH2, SWS1, SWS2, LWS), ~ str_replace(., "<0.01", "0.005")),
+    across(c(RH1, RH2, SWS1, SWS2, LWS), ~ str_extract(., "\\d+\\.?\\d*")),
+    across(c(RH1, RH2, SWS1, SWS2, LWS), as.numeric),
+    across(c(RH1, RH2, SWS1, SWS2, LWS), ~ replace_na(., 0))
+    ) |>
+  mutate(fishid = cumsum(!is.na(Stage) & Stage != "")) |>
+  fill(Species, Order) |>
+  group_by(fishid) |>
+  summarize(
+    Species = first(Species),
+    Order = first(Order),
+    Stage = first(Stage),
+    RH1 = sum(RH1),
+    RH2 = sum(RH2),
+    SWS1 = sum(SWS1),
+    SWS2 = sum(SWS2),
+    LWS = sum(LWS)
+  ) |>
+  mutate(Stage = str_to_lower(Stage))
+
+deep$LWS <- 0
+deep <- deep |>
+  select(Species, Order, Stage, RH1, RH2, SWS1, SWS2, LWS) |>
+  mutate(
+    across(c(RH1, RH2, SWS1, SWS2, LWS), ~ str_replace(., "<0.01", "0.005")),
+    across(c(RH1, RH2, SWS1, SWS2, LWS), ~ str_extract(., "\\d+\\.?\\d*")),
+    across(c(RH1, RH2, SWS1, SWS2, LWS), as.numeric),
+    across(c(RH1, RH2, SWS1, SWS2, LWS), ~ replace_na(., 0))
+    ) |>
+  mutate(fishid = cumsum(!is.na(Stage) & Stage != "")) |>
+  fill(Species, Order) |>
+  group_by(fishid) |>
+  summarize(
+    Species = first(Species),
+    Order = first(Order),
+    Stage = first(Stage),
+    RH1 = sum(RH1),
+    RH2 = sum(RH2),
+    SWS1 = sum(SWS1),
+    SWS2 = sum(SWS2),
+    LWS = sum(LWS)
+  ) |>
+  mutate(Stage = str_to_lower(Stage))
+```
+Each value is proportional, the expression of each opsin is relative to the total opsin expression. 
+
+
+### How I curated the data ###
+The original data had extra information about the expression levels of secondary copies of genes, which I ended up just adding together for a single gene for the sake of simplicity.  
+The authors of the deep data didn't seem to think the expression of the LWS opsin was significant enough to even record in their data, so I figured I'd throw down a zero down the board on deep sea LWS data, for the sake of data completeness. For many readings, some expression was detected, but it was so insignificant that on the data sheets they read as >0.01. I decided in order to represent the detected expression, that value meant .005. 
+
+In my data curation I discovered a few typos the authors made!!! Does that mean I win their doctorates? I had to manually edit the data in a spreadsheet to fix it. A dash instead of a period and a value an order of magnitude off added up to some nonsense proportions.  
+![Original spreadsheet typo](STUPIDMistake.png){width=50%}
+
+I turned them into a single table and added mean depth data for each species using the r package rfishbase, a very cool tool that gives access to data on thousands upon thousands of species of fish. Look at my nice clean data, wrought from the hands of very silly biologists who don't want bioinformaticians to have an easy time!!!
+
+```{r}
+fish <- bind_rows(shallow, deep)
+
+# Grabbing various depth numbers
+depth <- species(unique(fish$Species)) |>
+  select(
+    Species,
+    Fresh, Saltwater,
+    DepthRangeShallow, DepthRangeDeep,
+    DepthRangeComShallow, DepthRangeComDeep
+  ) |>
+  # Collapse into a single depth value (preferring "common" depth, then full range average depth, then deepest number, than shallowest number.)
+  mutate(
+    common_mid = (DepthRangeComShallow + DepthRangeComDeep) / 2,
+    full_mid   = (DepthRangeShallow + DepthRangeDeep) / 2,
+    avg_depth  = coalesce(common_mid, full_mid, DepthRangeDeep, DepthRangeShallow)
+  ) |>
+  select(Species, Fresh, Saltwater, avg_depth)
+
+### Dummy value
+depth$avg_depth[is.na(depth$avg_depth)] <- 2
+
+fishdep <- left_join(fish, depth, by = "Species")
+
+fishdep <- fishdep |> filter(!is.na(avg_depth))
+
+# Display table
+fishdep |>
+  kable(digits = 3, caption = "Curated Opsin Expression and Depth Dataset") |>
+  kable_styling(full_width = TRUE, fixed_thead = TRUE) |>
+  scroll_box(width = "100%", height = "350px")
+```
+  
+Isn't she lovely? Isn't she wonderful?
+```{r}
+### Also gotta turn it into long form
+fishclean <- fishdep |>
+  pivot_longer(
+    cols = c(RH1, RH2, SWS1, SWS2, LWS),
+    names_to = "Gene",
+    values_to = "Expression"
+  )
+```
+Due to a lack of information on the depth data of freshwater fish (they mostly live near the surface after all), a dummy value of 2 meters was given to fish without sufficient depth information. 26/261 observations pulled up NA when doing a left join, so I just dropped them. Oh well! Time for some actual data analysis.  
+
+Here is gene expression compared to depth!
+```{r}
+ggplot(fishclean, aes(x = Expression, y = avg_depth)) +
+  geom_point() +
+  facet_wrap(~ Gene) +
+  scale_y_reverse() +
+  labs(title = "Opsin Gene Expression vs Depth", y = "Average depth (M)", x = "Proportional Gene Expression")
+```
+  
+Oh dear. It doesn't look very good or useful. Maybe theres something in the dataset that can make this look better. Why not color by the developmental stage? After all, the papers themselves claim that opsin expression changes greatly with development. In addition, the way this info is clustered, a log scale for depth might be better.
+```{r}
+ggplot(fishclean, aes(x = Expression, y = avg_depth, color = Stage)) +
+  geom_point() +
+  facet_wrap(~ Gene) +
+  scale_y_continuous(transform = c("log10", "reverse")) +
+  labs(
+    title = "Opsin Gene Expression Across Depth and Life Stage",
+    x = "Proportional Gene Expression",
+    y = "Average Depth (m, log10 scale)")
+```
+This data is still pretty chaotic. According to the papers that the data is from, the young of the species have much higher cone opsin gene expression than adults do, and while the data reflects the differences in gene expression, it does not reflect the different depth data between juveniles and adults. So, lets try data with just adults.
+```{r}
+fishclean |>
+  filter(Stage == "adult") |>
+  ggplot(aes(x = Expression, y = avg_depth)) +
+  geom_point() +
+  facet_wrap(~ Gene) +
+  scale_y_continuous(transform = c("log10", "reverse")) +
+  labs(
+    title = "Opsin Gene Expression Across Depth and Life Stage (Adults Only)",
+    x = "Proportional Gene Expression",
+    y = "Average Depth (m, log10 scale)")
+```
+  
+Alright, cool! here's some data that can actually be read. But... look at these stupid graphs. They break all the assumptions that you need for a pearson correlation. It's not a bell curve distribution, it lacks linear relationships, and it has big outliers. In order to actually analyze this, I think I'm gonna need a little something called a Spearman's rank correlation coeffecient. (Appropriate for a fish project, right?) A Spearman's coefficient is basically a way to find correlation based on rank rather than the spread of the data. There are cool videos you can watch to fully understand the details, but the gist of it is; it gives a correlation value that resists skew and outliers.
+
+```{r}
+### Filtering to adults only.
+adults <- fishclean |> filter(Stage == "adult")
+
+# Spearman correlation: Does depth significantly correlate with expression for each gene?
+depth_corrs <- adults |>
+  group_by(Gene) |>
+  summarize(
+    spearman_rho = cor.test(Expression, avg_depth, method = "spearman", exact = FALSE)$estimate,
+    p_value      = cor.test(Expression, avg_depth, method = "spearman", exact = FALSE)$p.value
+  )
+
+kable(depth_corrs, digits = 4, caption = "Spearman Correlation: Adult Opsin Expression vs. Depth") |>
+  kable_styling(full_width = F)
+
+
+
+```
+Ok! That's good! It looks like the relationships are pretty statistically significant.  
+Next, I'm curious if I can get get a clearer picture by splitting up the fish into different zones. Since I'm using categories here, I'm electing to use the rank based version of an ANOVA table. Its called a Kruskal-Wallis test, and it will tell if the differences the opsin expression between each group is statistically significant. 
+```{r}
+### This makes categories based on the fresh/saltwater data from fishbase, and the Deep sea category is based on the depth.
+adults <- adults |>
+  mutate(
+    Zone = case_when(
+      avg_depth >= 200 ~ "Deep-sea",
+      Fresh == 1 & Saltwater == 0 ~ "Freshwater",
+      TRUE ~ "Shallow Marine"
+    )
+  )
+
+# Kruskal-Wallis test: Does expression differ across Freshwater, Shallow Marine, and Deep-sea?
+zone_tests <- adults |>
+  group_by(Gene) |>
+  summarize(
+    chi_squared = kruskal.test(Expression ~ Zone)$statistic,
+    p_value     = kruskal.test(Expression ~ Zone)$p.value
+  )
+
+kable(zone_tests, digits = 4, caption = "Kruskal-Wallis Test: Adult Opsin Expression by Zone") |>
+  kable_styling(full_width = FALSE)
+```
+  
+Cool! Very significant! I could do more data analysis but at this moment I don't particularly want to.  
+
+# Discussion  
+In the genes for the cones LWS, SWS1, and SWS2, the story generally seems to be that there's low - zero gene expression, while the number falls straight to zero among the deep sea fish. Among all fish, RH1 is easily the most expressed, and would seem to have a relationship where its expression gets higher the deeper you get. There seems to be little to no correlation between depth and gene expression for RH2 when looking at the graphs, and in the Spearman's correlation test, it easily had the highest p-value.  
+The Spearman's correlation test tells the story I want and that I expect. It tells me that gene expression for cones has a negative correlation with depth, and that the only opsin gene that has a positive correlation with depth is RH1. This makes sense! Cones are far less useful where light is sparse! Of course deep-sea fish have highly-expressed RH1! And of course cone gene expression is more expressed near the surface! There's enough light that the color vision is useful!  
+
+If I were to do further work on this project, I'd put more effort into cultivating a good dataset, as I believe the lack of highly accurate depth data for fish at different ages is a glaring issue in visualizing all the aspects of the data. It injects significant noise in the all-ages data. Another place for improvement is in the expression that's below a proportion on .01, but still gets expressed. I'm sure there's a lot of detail from those lesser scales that gets washed out simply because RH1 is a beast of gene expression.   
+
+For full transparency, AI was not used for any significant portion of this project, but I did ask it advice for coding problems and what tests I should run. Concept to execution, this has been a Jeffrey Ibanez original.
+
+### Papers I got data from:
+Lupše, N., Cortesi, F., Freese, M., et al. (2021). Visual gene expression reveals a cone-to-rod developmental progression in deep-sea fishes. Molecular Biology and Evolution, 38(12), 5664–5677. https://doi.org/10.1093/molbev/msab281
+Lupše, N., Kłodawska, M., Truhlářová, V., et al. (2022). Developmental changes of opsin gene expression in ray-finned fishes (Actinopterygii). Proceedings of the Royal Society B: Biological Sciences, 289. https://doi.org/10.1098/rspb.2022.1855
